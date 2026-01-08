@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAG Chatbot</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --card: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #06b6d4;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 20% 20%, rgba(34,197,94,0.08), transparent 35%),
+                  radial-gradient(circle at 80% 0%, rgba(6,182,212,0.12), transparent 30%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 24px;
+      box-sizing: border-box;
+    }
+    .layout {
+      width: min(1200px, 100%);
+      display: grid;
+      gap: 16px;
+      grid-template-columns: 360px 1fr;
+      grid-template-rows: auto 1fr;
+    }
+    header {
+      grid-column: 1 / -1;
+      background: linear-gradient(120deg, rgba(6,182,212,0.15), rgba(34,197,94,0.05));
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 15px 35px rgba(0,0,0,0.35);
+    }
+    header h1 { margin: 0; font-size: 20px; letter-spacing: 0.5px; }
+    header .status {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    header .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--accent-2);
+      box-shadow: 0 0 12px rgba(34,197,94,0.9);
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.35);
+    }
+    .panel h2 { margin: 0 0 10px; font-size: 14px; color: var(--muted); letter-spacing: 0.2px; }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.05);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 10px;
+    }
+    label { display: block; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+    input[type="file"], input[type="text"], textarea {
+      width: 100%; box-sizing: border-box;
+      background: #0b1220; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px; color: var(--text); padding: 10px;
+      font-size: 14px;
+    }
+    textarea { min-height: 90px; resize: vertical; }
+    button {
+      cursor: pointer; border: none; border-radius: 10px;
+      padding: 10px 14px; font-weight: 600; font-size: 14px;
+      color: #0b1220; background: linear-gradient(120deg, var(--accent), var(--accent-2));
+      transition: transform 0.1s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+      box-shadow: 0 10px 25px rgba(6,182,212,0.25);
+    }
+    button.secondary {
+      background: #0b1220; color: var(--text);
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: none;
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button:hover:not(:disabled) { transform: translateY(-1px); }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .logs {
+      height: 540px; overflow-y: auto; padding-right: 6px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .bubble {
+      padding: 12px; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.06);
+      background: rgba(15,23,42,0.65);
+      white-space: pre-wrap; line-height: 1.4;
+      font-size: 14px;
+    }
+    .bubble.user { border-color: rgba(6,182,212,0.4); background: rgba(6,182,212,0.08); }
+    .bubble.bot { border-color: rgba(34,197,94,0.35); background: rgba(34,197,94,0.08); }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; background: rgba(255,255,255,0.06);
+      border-radius: 999px; font-size: 12px; color: var(--muted);
+    }
+    .error { color: var(--danger); font-size: 13px; }
+    .success { color: var(--accent-2); font-size: 13px; }
+    .divider { height: 1px; background: rgba(255,255,255,0.06); margin: 10px 0; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <header>
+      <div>
+        <h1>RAG Chatbot</h1>
+        <div class="pill"><span>FastAPI</span><span>LangChain (modular)</span><span>Pinecone</span></div>
+      </div>
+      <div class="status"><span class="dot"></span>Ready</div>
+    </header>
+
+    <section class="panel">
+      <h2>Setup</h2>
+      <div class="card">
+        <label for="session">Session ID</label>
+        <div class="row">
+          <input id="session" type="text" placeholder="e.g. demo-session" />
+          <button class="secondary" id="genSession">Generate</button>
+        </div>
+        <div class="divider"></div>
+        <label for="files">Upload documents</label>
+        <input id="files" type="file" multiple />
+        <div class="row" style="margin-top:10px;">
+          <button id="uploadBtn">Upload & Index</button>
+          <span id="uploadStatus" class="pill">Waiting...</span>
+        </div>
+        <div id="uploadMsg" class="success"></div>
+        <div id="uploadErr" class="error"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Chat</h2>
+      <div class="card">
+        <label for="query">Question</label>
+        <textarea id="query" placeholder="Ask about the uploaded docs..."></textarea>
+        <div class="row" style="margin-top:10px;">
+          <button id="askBtn">Send</button>
+          <span id="chatStatus" class="pill">Idle</span>
+        </div>
+        <div id="chatErr" class="error"></div>
+      </div>
+      <div class="card" style="margin-top:12px;">
+        <div class="row" style="justify-content: space-between;">
+          <h3 style="margin:0;font-size:14px;color:var(--muted);">Conversation</h3>
+          <button class="secondary" id="clearBtn">Clear</button>
+        </div>
+        <div class="logs" id="logs"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const filesInput = document.getElementById("files");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const uploadStatus = document.getElementById("uploadStatus");
+    const uploadMsg = document.getElementById("uploadMsg");
+    const uploadErr = document.getElementById("uploadErr");
+    const askBtn = document.getElementById("askBtn");
+    const chatStatus = document.getElementById("chatStatus");
+    const chatErr = document.getElementById("chatErr");
+    const logs = document.getElementById("logs");
+    const queryEl = document.getElementById("query");
+    const sessionEl = document.getElementById("session");
+    const genSessionBtn = document.getElementById("genSession");
+    const clearBtn = document.getElementById("clearBtn");
+
+    function setUploadState(text, good = true) {
+      uploadStatus.textContent = text;
+      uploadStatus.style.background = good ? "rgba(34,197,94,0.1)" : "rgba(239,68,68,0.12)";
+    }
+
+    function setChatState(text, good = true) {
+      chatStatus.textContent = text;
+      chatStatus.style.background = good ? "rgba(6,182,212,0.1)" : "rgba(239,68,68,0.12)";
+    }
+
+    function appendLog(role, text) {
+      const div = document.createElement("div");
+      div.className = `bubble ${role === "user" ? "user" : "bot"}`;
+      div.textContent = text;
+      logs.appendChild(div);
+      logs.scrollTop = logs.scrollHeight;
+    }
+
+    function randomSession() {
+      return "sess-" + Math.random().toString(36).slice(2, 8);
+    }
+
+    genSessionBtn.addEventListener("click", () => {
+      sessionEl.value = randomSession();
+    });
+
+    clearBtn.addEventListener("click", () => {
+      logs.innerHTML = "";
+      queryEl.value = "";
+      chatErr.textContent = "";
+    });
+
+    uploadBtn.addEventListener("click", async () => {
+      uploadErr.textContent = "";
+      uploadMsg.textContent = "";
+      const files = filesInput.files;
+      if (!files || files.length === 0) {
+        uploadErr.textContent = "Please choose at least one file.";
+        setUploadState("No files", false);
+        return;
+      }
+      setUploadState("Uploading...");
+      uploadBtn.disabled = true;
+      try {
+        const formData = new FormData();
+        for (const f of files) formData.append("files", f);
+        const res = await fetch("/upload", { method: "POST", body: formData });
+        if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+        const data = await res.json();
+        uploadMsg.textContent = data.message || "Uploaded";
+        setUploadState("Indexed", true);
+      } catch (err) {
+        uploadErr.textContent = err.message || "Upload failed";
+        setUploadState("Error", false);
+      } finally {
+        uploadBtn.disabled = false;
+      }
+    });
+
+    askBtn.addEventListener("click", async () => {
+      chatErr.textContent = "";
+      const session_id = sessionEl.value.trim() || randomSession();
+      sessionEl.value = session_id;
+      const question = queryEl.value.trim();
+      if (!question) {
+        chatErr.textContent = "Ask a question first.";
+        setChatState("Need question", false);
+        return;
+      }
+      setChatState("Thinking...");
+      askBtn.disabled = true;
+      appendLog("user", question);
+      try {
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: question, session_id }),
+        });
+        if (!res.ok) throw new Error(`Chat failed (${res.status})`);
+        const data = await res.json();
+        appendLog("bot", data.answer || "No answer");
+        setChatState(`Replied (${data.language || "unknown"})`);
+      } catch (err) {
+        chatErr.textContent = err.message || "Chat failed";
+        setChatState("Error", false);
+      } finally {
+        askBtn.disabled = false;
+      }
+    });
+
+    // Initialize defaults
+    sessionEl.value = randomSession();
+    setUploadState("Waiting...");
+    setChatState("Idle");
+  </script>
+</body>
+</html>
+
